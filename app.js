@@ -1,0 +1,626 @@
+(() => {
+  const state = {
+    image: null,          // HTMLImageElement | null
+    ramp: "@%#*+=-:. ",
+    densityBias: 1.0,
+    width: 120,            // column count
+    heightScale: 1.0,
+    pixelate: 0,
+    brightness: 0,
+    contrast: 0,
+    colorMode: false,      // false = Mono mix mode, true = Original mix mode
+    bgMode: "transparent", // "transparent" | "solid"
+    bgColor: "#0a0a0a",
+    pngScale: 1            // 1, 2, or 4 -- export resolution multiplier
+  };
+
+  const DEFAULTS = { ...state, image: null };
+
+  // ---- DOM refs ----
+  const $ = id => document.getElementById(id);
+
+  const fileInput = $("file-input");
+  const dropzone = $("dropzone");
+  const outputEl = $("ascii-output");
+  const emptyEl = $("preview-empty");
+  const viewport = $("preview-viewport");
+  const workCanvas = $("work-canvas");
+
+  const rampInput = $("ramp-input");
+  const densityBiasSlider = $("density-bias");
+  const densityBiasVal = $("density-bias-val");
+
+  const widthSlider = $("width-slider");
+  const widthVal = $("width-val");
+  const heightScaleSlider = $("height-scale-slider");
+  const heightScaleVal = $("height-scale-val");
+  const pixelateSlider = $("pixelate-slider");
+  const pixelateVal = $("pixelate-val");
+
+  const brightnessSlider = $("brightness-slider");
+  const brightnessVal = $("brightness-val");
+  const contrastSlider = $("contrast-slider");  
+  const contrastVal = $("contrast-val");
+
+  const mixModeBtns = document.querySelectorAll("#mix-mode-group .segment-btn");
+  const bgModeBtns = document.querySelectorAll("#bg-mode-group .segment-btn");
+  const bgColorRow = $("bg-color-row");
+  const bgColorInput = $("bg-color-input");
+  const resolutionSelect = $("resolution-select");
+
+  const btnReset = $("btn-reset");
+  const btnRandomRamp = $("btn-random-ramp");
+  const btnThemeLight = $("btn-theme-light");
+  const btnThemeDark = $("btn-theme-dark");
+  const btnCopy = $("btn-copy");
+  const btnAddLayer = $("btn-addlayer");
+
+  const resetRampBtn = $("reset-ramp");
+  const resetSamplingBtn = $("reset-sampling");
+  const resetToneBtn = $("reset-tone");
+
+  const exportTypeSelect = $("export-type-select");
+  const exportActionBtn = $("export-action");
+
+  const zoomPct = $("zoom-pct");
+  const zoomInBtn = $("zoom-in");
+  const zoomOutBtn = $("zoom-out");
+
+  let currentZoom = 1;
+  let lastAsciiResult = null;
+  let renderQueued = false;
+  let renderRAF = null;
+
+  // ---- Core render ----
+  function render() {
+    if (renderQueued) return;
+    renderQueued = true;
+    renderRAF = requestAnimationFrame(() => {
+      renderQueued = false;
+      renderNow();
+    });
+  }
+
+  // generateAsciiGrid + renderAsciiToDOM are synchronous, so toggling
+  // is-computing around them in the same tick would never actually paint --
+  // the browser needs a chance to flush styles first.
+  const COMPUTING_INDICATOR_THRESHOLD = 200 * 120; // cols * rows, roughly
+
+  function renderNow() {
+    if (!state.image) {
+      emptyEl.hidden = false;
+      outputEl.hidden = true;
+      setExportEnabled(false);
+      return;
+    }
+
+    // Mirrors the row-count formula in generateAsciiGrid (asciiEngine.js) so
+    // this estimate actually reflects the real workload for non-square
+    // images -- squaring width alone was wildly wrong for tall/portrait
+    // sources, which have far more rows than a naive cols*cols guess.
+    const aspectCorrection = 0.55;
+    const rowStep = aspectCorrection / state.heightScale;
+    const estimatedRows = Math.max(1, Math.round((state.image.height / state.image.width) * state.width * rowStep));
+    const estimatedCells = state.width * estimatedRows;
+    const showIndicator = estimatedCells > COMPUTING_INDICATOR_THRESHOLD;
+
+    const doWork = () => {
+      lastAsciiResult = generateAsciiGrid(state.image, {
+        cols: state.width,
+        heightScale: state.heightScale,
+        pixelate: state.pixelate,
+        ramp: state.ramp,
+        densityBias: state.densityBias,
+        brightness: state.brightness,
+        contrast: state.contrast,
+        colorMode: state.colorMode
+      }, workCanvas);
+
+      emptyEl.hidden = true;
+      outputEl.hidden = false;
+      renderAsciiToDOM(lastAsciiResult, outputEl, state.colorMode);
+      applyZoom();
+      setExportEnabled(true);
+
+      if (showIndicator) viewport.classList.remove("is-computing");
+    };
+
+    if (showIndicator) {
+      viewport.classList.add("is-computing");
+      // Yield one frame so the opacity dip actually paints before the
+      // (blocking) computation runs -- otherwise add+remove happen in the
+      // same tick and nothing is ever visible.
+      requestAnimationFrame(() => requestAnimationFrame(doWork));
+    } else {
+      doWork();
+    }
+  }
+
+  function setExportEnabled(enabled) {
+    exportActionBtn.disabled = !enabled;
+    btnCopy.disabled = !enabled;
+    btnAddLayer.disabled = !enabled;
+  }
+
+  function applyZoom() {
+    outputEl.style.fontSize = `${12 * currentZoom}px`;
+    zoomPct.textContent = `${Math.round(currentZoom * 100)}%`;
+  }
+
+  function applyBackground() {
+    viewport.classList.toggle("bg-solid", state.bgMode === "solid");
+    viewport.style.backgroundColor = state.bgMode === "solid" ? state.bgColor : "";
+  }
+
+  // ---- Image loading ----
+  let isLoadingImage = false;
+
+  async function handleFile(file) {
+    if (isLoadingImage) return; // guard against double-drop / double-select while decoding
+    isLoadingImage = true;
+    dropzone.classList.add("is-loading");
+    dropzone.setAttribute("aria-busy", "true");
+
+    try {
+      const img = await loadImageFromFile(file);
+      state.image = img;
+      renderNow(); // bypass rAF debounce so the very first render is immediate, not delayed a frame
+    } catch (err) {
+      console.error(err);
+      alert("Could not load that image. Try a different file.");
+    } finally {
+      isLoadingImage = false;
+      dropzone.classList.remove("is-loading");
+      dropzone.removeAttribute("aria-busy");
+    }
+  }
+
+  fileInput.addEventListener("change", e => {
+    const file = e.target.files[0];
+    if (file) handleFile(file);
+    fileInput.value = ""; // allow re-selecting the same file consecutively
+  });
+
+  ["dragenter", "dragover"].forEach(evt =>
+    dropzone.addEventListener(evt, e => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    })
+  );
+  ["dragleave", "drop"].forEach(evt =>
+    dropzone.addEventListener(evt, e => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+    })
+  );
+  dropzone.addEventListener("drop", e => {
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  // ---- Character ramp panel ----
+  rampInput.addEventListener("input", () => {
+    state.ramp = rampInput.value;
+    clearPresetActive();
+    render();
+  });
+
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const preset = btn.dataset.preset;
+      state.ramp = RAMP_PRESETS[preset];
+      rampInput.value = state.ramp;
+      document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      render();
+    });
+  });
+
+  function clearPresetActive() {
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+  }
+
+  densityBiasSlider.addEventListener("input", () => {
+    state.densityBias = parseFloat(densityBiasSlider.value);
+    densityBiasVal.textContent = state.densityBias.toFixed(2);
+    render();
+  });
+
+  btnRandomRamp.addEventListener("click", () => {
+    state.ramp = getRandomRamp();
+    rampInput.value = state.ramp;
+    clearPresetActive();
+    render();
+  });
+
+  // ---- Sampling panel ----
+  widthSlider.addEventListener("input", () => {
+    state.width = parseInt(widthSlider.value, 10);
+    widthVal.textContent = state.width;
+    render();
+  });
+
+  heightScaleSlider.addEventListener("input", () => {
+    state.heightScale = parseFloat(heightScaleSlider.value);
+    heightScaleVal.textContent = state.heightScale.toFixed(2);
+    render();
+  });
+
+  pixelateSlider.addEventListener("input", () => {
+    state.pixelate = parseInt(pixelateSlider.value, 10);
+    pixelateVal.textContent = state.pixelate;
+    render();
+  });
+
+  // ---- Tone panel ----
+  brightnessSlider.addEventListener("input", () => {
+    state.brightness = parseInt(brightnessSlider.value, 10);
+    brightnessVal.textContent = state.brightness;
+    render();
+  });
+
+  contrastSlider.addEventListener("input", () => {
+    state.contrast = parseInt(contrastSlider.value, 10);
+    contrastVal.textContent = state.contrast;
+    render();
+  });
+
+  // ---- Tone panel: Mix mode (Mono / Original) ----
+  mixModeBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.colorMode = btn.dataset.mix === "original";
+      mixModeBtns.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      render();
+    });
+  });
+
+  // ---- Background panel ----
+  bgModeBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.bgMode = btn.dataset.bg;
+      bgModeBtns.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      bgColorRow.hidden = state.bgMode !== "solid";
+      applyBackground();
+    });
+  });
+
+  bgColorInput.addEventListener("input", () => {
+    state.bgColor = bgColorInput.value;
+    applyBackground();
+  });
+
+  // ---- Export panel: PNG resolution ----
+    resolutionSelect.addEventListener("change", () => {
+    state.pngScale = parseInt(resolutionSelect.value, 10);
+  });
+
+  // ---- Brand logo: typewriter intro on page load ----
+  (function typeBrandLogo() {
+    const target = $("brand-logo-text");
+    const text = $("brand-logo").dataset.text || "";
+    const sound = $("brand-sound");
+    let i = 0;
+    const TYPE_SPEED_MS = 150;
+
+    function typeNext() {
+      if (i >= text.length) {
+        if (sound) {
+          sound.currentTime = 0;
+          sound.play().catch(() => {});
+        }
+        return;
+      }
+      target.textContent += text[i];
+      i++;
+      setTimeout(typeNext, TYPE_SPEED_MS);
+    }
+
+    typeNext();
+  })();
+
+  // ---- Global action-click sound ----
+  (function setupClickSound() {
+    const clickSound = $("click-sound");
+    if (!clickSound) return;
+
+    function playClickSound() {
+      const instance = clickSound.cloneNode(true);
+      instance.volume = clickSound.volume;
+      instance.play().catch(() => {});
+    }
+
+    document.addEventListener("click", e => {
+      if (!soundEnabled) return;
+      const actionEl = e.target.closest("button, [role='button']");
+      if (!actionEl || actionEl.disabled) return;
+      playClickSound();
+    });
+  })();
+
+  // ---- Sound effects toggle (On/Off pill, like the theme toggle) ----
+  const SOUND_STORAGE_KEY = "asciinator-sound-enabled";
+  const btnSoundOn = $("btn-sound-on");
+  const btnSoundOff = $("btn-sound-off");
+
+  function getInitialSoundEnabled() {
+    try {
+      const stored = localStorage.getItem(SOUND_STORAGE_KEY);
+      if (stored === "on" || stored === "off") return stored === "on";
+    } catch (e) {
+    }
+    return true; // sound on by default
+  }
+
+  let soundEnabled = getInitialSoundEnabled();
+
+  function applySoundToggle() {
+    btnSoundOn.classList.toggle("active", soundEnabled);
+    btnSoundOff.classList.toggle("active", !soundEnabled);
+    try {
+      localStorage.setItem(SOUND_STORAGE_KEY, soundEnabled ? "on" : "off");
+    } catch (e) {
+      // Ignore write failures (private browsing / storage disabled).
+    }
+  }
+
+  btnSoundOn.addEventListener("click", () => { soundEnabled = true; applySoundToggle(); });
+  btnSoundOff.addEventListener("click", () => { soundEnabled = false; applySoundToggle(); });
+
+  applySoundToggle();
+
+  // ---- Top bar actions ----
+  // ---- Theme toggle (Light/Dark) ----
+  const THEME_STORAGE_KEY = "asciinator-theme";
+  const rootEl = document.documentElement;
+
+  function getInitialTheme() {
+    try {
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      if (stored === "light" || stored === "dark") return stored;
+    } catch (e) {
+      // localStorage unavailable (e.g. private browsing) -- fall through.
+    }
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+      return "light";
+    }
+    return "dark";
+  }
+
+  function applyTheme(theme) {
+    rootEl.setAttribute("data-theme", theme);
+    // Two-pill toggle, like the Generate/Compose tabs: the button matching
+    // the current theme gets "active", the other doesn't.
+    btnThemeLight.classList.toggle("active", theme === "light");
+    btnThemeDark.classList.toggle("active", theme === "dark");
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (e) {
+      // Ignore write failures (private browsing / storage disabled).
+    }
+  }
+
+  btnThemeLight.addEventListener("click", () => applyTheme("light"));
+  btnThemeDark.addEventListener("click", () => applyTheme("dark"));
+
+  applyTheme(getInitialTheme());
+
+  btnReset.addEventListener("click", () => {
+    Object.assign(state, DEFAULTS, { image: state.image }); // keep loaded image, reset params
+    syncControlsFromState();
+    render();
+  });
+
+  // ---- Section-level resets (Character ramp / Sampling / Tone) ----
+  resetRampBtn.addEventListener("click", () => {
+    state.ramp = DEFAULTS.ramp;
+    state.densityBias = DEFAULTS.densityBias;
+    rampInput.value = state.ramp;
+    densityBiasSlider.value = state.densityBias;
+    densityBiasVal.textContent = state.densityBias.toFixed(2);
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === "standard"));
+    render();
+  });
+
+  resetSamplingBtn.addEventListener("click", () => {
+    state.width = DEFAULTS.width;
+    state.heightScale = DEFAULTS.heightScale;
+    state.pixelate = DEFAULTS.pixelate;
+    widthSlider.value = state.width;
+    widthVal.textContent = state.width;
+    heightScaleSlider.value = state.heightScale;
+    heightScaleVal.textContent = state.heightScale.toFixed(2);
+    pixelateSlider.value = state.pixelate;
+    pixelateVal.textContent = state.pixelate;
+    render();
+  });
+
+  resetToneBtn.addEventListener("click", () => {
+    state.brightness = DEFAULTS.brightness;
+    state.contrast = DEFAULTS.contrast;
+    state.colorMode = DEFAULTS.colorMode;
+    brightnessSlider.value = state.brightness;
+    brightnessVal.textContent = state.brightness;
+    contrastSlider.value = state.contrast;
+    contrastVal.textContent = state.contrast;
+    mixModeBtns.forEach(b => b.classList.toggle("active", (b.dataset.mix === "original") === state.colorMode));
+    render();
+  });
+
+  function syncControlsFromState() {
+    rampInput.value = state.ramp;
+    densityBiasSlider.value = state.densityBias;
+    densityBiasVal.textContent = state.densityBias.toFixed(2);
+    widthSlider.value = state.width;
+    widthVal.textContent = state.width;
+    heightScaleSlider.value = state.heightScale;
+    heightScaleVal.textContent = state.heightScale.toFixed(2);
+    pixelateSlider.value = state.pixelate;
+    pixelateVal.textContent = state.pixelate;
+    brightnessSlider.value = state.brightness;
+    brightnessVal.textContent = state.brightness;
+    contrastSlider.value = state.contrast;
+    contrastVal.textContent = state.contrast;
+
+    mixModeBtns.forEach(b => b.classList.toggle("active", (b.dataset.mix === "original") === state.colorMode));
+    bgModeBtns.forEach(b => b.classList.toggle("active", b.dataset.bg === state.bgMode));
+    bgColorRow.hidden = state.bgMode !== "solid";
+    bgColorInput.value = state.bgColor;
+    resolutionSelect.value = String(state.pngScale);
+    applyBackground();
+
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === "standard"));
+  }
+
+  // ---- Zoom ----
+  const ZOOM_MIN = 0.2;
+  const ZOOM_MAX = 4;
+  const ZOOM_STEP = 0.1;
+
+  function setZoom(next) {
+    currentZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next));
+    applyZoom();
+  }
+
+  zoomInBtn.addEventListener("click", () => setZoom(currentZoom + ZOOM_STEP));
+  zoomOutBtn.addEventListener("click", () => setZoom(currentZoom - ZOOM_STEP));
+
+  // Scroll-to-zoom on the preview itself. Trackpads and mice report wheel
+  // deltaY in very different magnitudes, so instead of scaling by the raw
+  // delta (which would zoom in huge, inconsistent jumps depending on the
+  // input device), consistent, predictable increments no
+  // matter what's generating the scroll.
+  viewport.addEventListener(
+    "wheel",
+    e => {
+      if (!state.image) return; // nothing to zoom before an image is loaded
+      e.preventDefault();
+      const direction = e.deltaY > 0 ? -1 : 1;
+      setZoom(currentZoom + direction * ZOOM_STEP);
+    },
+    { passive: false }
+  );
+
+  // ---- Export ----
+  // Shared by both copy entry points: the Export panel's "Copy to
+  // clipboard" button and the icon-only copy button in the Preview panel
+  // header. Both just copy the current plain-text ASCII result -- keeping
+  // one function means their enabled/disabled/error behavior can't drift
+  // apart from each other.
+  async function copyCurrentResultToClipboard(triggerBtn, flash) {
+    if (!lastAsciiResult || triggerBtn.disabled) return;
+    triggerBtn.disabled = true;
+    try {
+      await copyTextToClipboard(asciiGridToText(lastAsciiResult));
+      flash();
+    } catch (err) {
+      console.error(err);
+      alert("Clipboard copy failed.");
+    } finally {
+      triggerBtn.disabled = false;
+    }
+  }
+
+  // btn-copy is icon-only (no text label to swap), so its "flash" is a
+  // brief CSS pulse on the button itself instead of a temporary label.
+  btnCopy.addEventListener("click", () => {
+    copyCurrentResultToClipboard(btnCopy, () => flashIconButton(btnCopy));
+  });
+
+  function flashIconButton(btn) {
+    btn.classList.add("flash");
+    setTimeout(() => btn.classList.remove("flash"), 900);
+  }
+
+  // ---- Export panel: type select drives the single action button's
+  // label/behavior, so "Copy to clipboard" / "Download .txt" /
+  // "Download .png" all live behind one Download-style button instead of
+  // three separate ones.
+  const EXPORT_ACTION_LABELS = {
+    copy: "Copy to clipboard",
+    txt: "Download .txt",
+    png: "Download .PNG"
+  };
+
+  function syncExportActionLabel() {
+    exportActionBtn.textContent = EXPORT_ACTION_LABELS[exportTypeSelect.value];
+  }
+
+  exportTypeSelect.addEventListener("change", syncExportActionLabel);
+  syncExportActionLabel();
+
+  exportActionBtn.addEventListener("click", () => {
+    if (!lastAsciiResult) return;
+    switch (exportTypeSelect.value) {
+      case "copy":
+        copyCurrentResultToClipboard(exportActionBtn, () => flashButton(exportActionBtn, "Copied!"));
+        break;
+      case "txt":
+        downloadTextFile(asciiGridToText(lastAsciiResult), "ascii-art.txt");
+        break;
+      case "png":
+        exportAsciiToPNG(lastAsciiResult, state.colorMode, "ascii-art.png", {
+          bgMode: state.bgMode,
+          bgColor: state.bgColor,
+          scale: state.pngScale
+        });
+        break;
+    }
+  });
+
+  function flashButton(btn, tempLabel) {
+    const original = btn.textContent;
+    btn.textContent = tempLabel;
+    setTimeout(() => (btn.textContent = original), 1200);
+  }
+
+  // ---- Tabs ----
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      const targetTab = btn.dataset.tab;
+
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        panel.hidden = panel.dataset.tabPanel !== targetTab;
+      });
+
+      document.dispatchEvent(new CustomEvent("asciinator:tabchange", { detail: { tab: targetTab } }));
+    });
+  });
+
+  // "Add layer" in the Preview header: sends the current Generate result
+  // into Compose as a new layer. Rather than duplicating Compose's
+  // add-a-layer logic here (which would need to stay in sync with it
+  // forever), this just drives the two controls that already do exactly
+  // this job -- the Compose tab button and composeApp.js's own "+ Add
+  // current ASCII" button -- via real .click() calls, so it goes through
+  // the exact same code path a manual click would.
+  btnAddLayer.addEventListener("click", () => {
+    if (!lastAsciiResult) return;
+    const composeTabBtn = document.querySelector('.tab-btn[data-tab="compose"]');
+    const addCurrentAsciiBtn = $("btn-add-current-ascii");
+    if (!composeTabBtn || !addCurrentAsciiBtn) return;
+
+    composeTabBtn.click(); // switches tab + fires asciinator:tabchange, which
+                            // synchronously enables addCurrentAsciiBtn below
+    if (!addCurrentAsciiBtn.disabled) addCurrentAsciiBtn.click();
+  });
+
+  // ---- Init ----
+  syncControlsFromState();
+  render();
+
+  // ---- Public API for other tabs (Compose) to read the current result ----
+  window.AsciinatorGenerate = {
+    getCurrentResult() {
+      return lastAsciiResult;
+    },
+    getColorMode() {
+      return state.colorMode;
+    }
+  };
+})();

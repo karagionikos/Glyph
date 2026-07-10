@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glyph - an ASCII art generator</title>
+<link rel="icon" type="image/png" href="favicon.ico">
+<link rel="apple-touch-icon" href="favicon.ico">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand" id="brand-logo" data-text="glyph"><span id="brand-logo-text"></span></div>
+  <audio id="brand-sound" src="sounds/oi!.mp3" preload="auto"></audio>
+  <audio id="click-sound" src="sounds/oi!-touch.mp3" preload="auto"></audio>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="generate">Generate</button>
+    <button class="tab-btn" data-tab="compose">Compose</button>
+  </nav>
+
+  <div class="topbar-actions">
+    <button id="btn-reset" class="icon-btn text-btn">
+      <svg viewBox="0 0 24 24" width="15" height="15"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Reset
+    </button>
+    <div class="sound-toggle" title="Sound effects">
+      <button id="btn-sound-on" class="theme-toggle-btn" data-sound-option="on" title="Sound on">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btn-sound-off" class="theme-toggle-btn" data-sound-option="off" title="Sound off">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="theme-toggle">
+      <button id="btn-theme-dark" class="theme-toggle-btn" data-theme-option="dark" title="Dark theme">D</button>
+      <button id="btn-theme-light" class="theme-toggle-btn" data-theme-option="light" title="Light theme">L</button>
+    </div>
+  </div>
+</header>
+
+<main class="layout-outer">
+
+<div class="layout tab-panel active" data-tab-panel="generate">
+
+  <!-- LEFT: PREVIEW -->
+  <section class="preview-panel">
+    <div class="panel-header">
+      <span class="panel-title">PREVIEW</span>
+      <div class="panel-header-actions">
+        <button id="btn-copy" class="icon-btn" title="Copy to clipboard" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 15V5a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+        <button id="btn-addlayer" class="icon-btn" title="Add layer" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="preview-viewport" id="preview-viewport">
+      <div class="checker-bg"></div>
+      <div id="preview-empty" class="preview-empty">
+        <p>Upload an image to get started</p>
+      </div>
+      <pre id="ascii-output" class="ascii-output" hidden></pre>
+    </div>
+
+    <div class="preview-footer">
+      <span class="zoom-controls" id="zoom-pct">100%</span>
+      <div class="zoom-controls">
+        <button id="zoom-in" class="icon-btn">+</button>
+        <button id="zoom-out" class="icon-btn">−</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: SIDEBAR -->
+  <aside class="sidebar">
+
+    <section class="panel" data-panel="source">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">SOURCE IMAGE</span>
+      </div>
+      <div class="panel-body">
+        <label for="file-input" id="dropzone" class="dropzone">
+          <span class="dropzone-icon">+</span>
+          <span class="dropzone-text">
+            <strong>Upload image</strong>
+            <small>Drop or browse · PNG, JPG, WEBP, SVG, GIF</small>
+          </span>
+        </label>
+        <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" hidden>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="ramp">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">CHARACTER RAMP</span>
+        <button class="panel-reset icon-btn" id="reset-ramp" title="Reset section">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="preset-row">
+          <button class="preset-btn active" data-preset="standard">Standard</button>
+          <button class="preset-btn" data-preset="blocks">Blocks</button>
+          <button class="preset-btn" data-preset="detailed">Detailed</button>
+          <button class="preset-btn" data-preset="minimal">Minimal</button>
+        </div>
+
+        <input type="text" id="ramp-input" class="ramp-input" value="@%#*+=-:. " spellcheck="false">
+
+        <div class="field-row">
+          <label for="density-bias">Density bias</label>
+          <span class="field-value" id="density-bias-val">1.00</span>
+        </div>
+        <input type="range" id="density-bias" min="0.1" max="2" step="0.01" value="1">
+        <button id="btn-random-ramp" class="full-btn">Generate random</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="sampling">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">SAMPLING</span>
+        <button class="panel-reset icon-btn" id="reset-sampling" title="Reset section">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="field-row">
+          <label for="width-slider">Width</label>
+          <span class="field-value" id="width-val">120</span>
+        </div>
+        <input type="range" id="width-slider" min="20" max="300" step="1" value="120">
+
+        <div class="field-row">
+          <label for="height-scale-slider">Height scale</label>
+          <span class="field-value" id="height-scale-val">1.00</span>
+        </div>
+        <input type="range" id="height-scale-slider" min="0.3" max="2" step="0.01" value="1">
+
+        <div class="field-row">
+          <label for="pixelate-slider">Pixelate</label>
+          <span class="field-value" id="pixelate-val">0</span>
+        </div>
+        <input type="range" id="pixelate-slider" min="0" max="10" step="1" value="0">
+      </div>
+    </section>
+
+    <section class="panel" data-panel="tone">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">TONE</span>
+        <button class="panel-reset icon-btn" id="reset-tone" title="Reset section">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="field-row">
+          <label for="brightness-slider">Brightness</label>
+          <span class="field-value" id="brightness-val">0</span>
+        </div>
+        <input type="range" id="brightness-slider" min="-100" max="100" step="1" value="0">
+
+        <div class="field-row">
+          <label for="contrast-slider">Contrast</label>
+          <span class="field-value" id="contrast-val">0</span>
+        </div>
+        <input type="range" id="contrast-slider" min="-100" max="100" step="1" value="0">
+
+        <div class="field-row">
+          <label>Colour mode</label>
+        </div>
+        <div class="segmented" id="mix-mode-group">
+          <button class="segment-btn active" data-mix="mono">Mono</button>
+          <button class="segment-btn" data-mix="original">Original</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="background">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">BACKGROUND</span>
+      </div>
+      <div class="panel-body">
+        <div class="segmented" id="bg-mode-group">
+          <button class="segment-btn active" data-bg="transparent">Transparent</button>
+          <button class="segment-btn" data-bg="solid">Solid</button>
+        </div>
+
+        <div class="field-row" id="bg-color-row" hidden>
+          <label for="bg-color-input">Color</label>
+          <input type="color" id="bg-color-input" value="#0a0a0a" class="color-swatch">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="export">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">EXPORT</span>
+      </div>
+      <div class="panel-body export-body">
+        <div class="export-row">
+          <select id="resolution-select" class="select-input select-input-narrow">
+            <option value="1">1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+          </select>
+          <select id="export-type-select" class="select-input">
+            <option value="copy">Copy to clipboard</option>
+            <option value="txt">Download .txt</option>
+            <option value="png" selected>Download .png</option>
+          </select>
+        </div>
+        <button id="export-action" class="full-btn" disabled>Download .PNG</button>
+      </div>
+    </section>
+
+  </aside>
+</div>
+
+<!-- ==================== COMPOSE TAB ==================== -->
+<div class="layout tab-panel" data-tab-panel="compose" hidden>
+
+  <!-- LEFT: COMPOSE CANVAS -->
+  <section class="preview-panel">
+    <div class="panel-header">
+      <span class="panel-title">COMPOSE</span>
+    </div>
+
+    <div class="preview-viewport" id="compose-viewport">
+      <div class="checker-bg" id="compose-checker"></div>
+      <div id="compose-empty" class="preview-empty">
+        <p>Add an image or your current ASCII art</p>
+      </div>
+      <div id="compose-canvas" class="compose-canvas"></div>
+    </div>
+
+    <div class="preview-footer">
+      <span class="zoom-controls" id="compose-zoom-pct">100%</span>
+      <div class="zoom-controls">
+        <button id="compose-zoom-in" class="icon-btn">+</button>
+        <button id="compose-zoom-out" class="icon-btn">−</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: COMPOSE SIDEBAR -->
+  <aside class="sidebar">
+
+    <section class="panel" data-panel="add-images">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">ADD IMAGES</span>
+      </div>
+      <div class="panel-body">
+        <label for="compose-file-input" id="compose-dropzone" class="dropzone">
+          <span class="dropzone-icon">+</span>
+          <span class="dropzone-text">
+            <strong>Upload image</strong>
+            <small>Drop or browse · PNG, JPG, WEBP, SVG, GIF</small>
+          </span>
+        </label>
+        <input type="file" id="compose-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" hidden>
+
+        <button id="btn-add-current-ascii" class="full-btn" disabled>+ Add current ASCII</button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="elements">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">ELEMENTS</span>
+        <button class="panel-reset icon-btn" id="reset-elements" title="Reset section">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="panel-body">
+        <ul id="elements-list" class="elements-list"></ul>
+        <p id="elements-empty-note" class="elements-empty-note">No elements yet</p>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="compose-background">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">BACKGROUND</span>
+        <button class="panel-reset icon-btn" id="reset-compose-background" title="Reset section">
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="segmented" id="compose-bg-mode-group">
+          <button class="segment-btn active" data-bg="transparent">Transparent</button>
+          <button class="segment-btn" data-bg="solid">Solid</button>
+        </div>
+
+        <div class="field-row" id="compose-bg-color-row" hidden>
+          <label for="compose-bg-color-input">Background color</label>
+          <input type="color" id="compose-bg-color-input" value="#0d0d0d" class="color-swatch">
+        </div>
+
+        <select id="compose-blend-mode" class="select-input">
+          <option value="normal">Normal</option>
+          <option value="multiply">Multiply</option>
+          <option value="screen">Screen</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="compose-export">
+      <div class="panel-head">
+        <span class="drag-handle">⠿</span>
+        <span class="panel-label">EXPORT</span>
+      </div>
+      <div class="panel-body export-body">
+        <div class="export-row">
+          <select id="compose-resolution-select" class="select-input select-input-narrow">
+            <option value="1">1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+          </select>
+          <button id="compose-export-png" class="full-btn" disabled>Download .PNG</button>
+        </div>
+        <button id="compose-clear" class="full-btn danger-btn">Clear canvas</button>
+      </div>
+    </section>
+
+  </aside>
+</div>
+
+</main>
+
+<footer class="pagefooter">
+  <span class="footer-link"><strong>Created by</strong></span>
+  <span class="footer-note">Everything runs in your browser.</span>
+  <span class="footer-version">v0.0, 7.2026</span>
+</footer>
+
+<canvas id="work-canvas" hidden></canvas>
+
+<script src="presets.js"></script>
+<script src="imageLoader.js"></script>
+<script src="asciiEngine.js"></script>
+<script src="renderer.js"></script>
+<script src="exportModule.js"></script>
+<script src="composeEngine.js"></script>
+<script src="app.js"></script>
+<script src="composeApp.js"></script>
+</body>
+</html>
