@@ -38,18 +38,18 @@ No build step, no dependencies, no backend. Everything runs client-side.
 
 ```
 .
-├── index.html          Markup for both tabs, all controls
+├── index.html           Markup for both tabs, all controls
 ├── style.css            Styling, theming via CSS custom properties
-├── app.js                Generate tab: state, rendering, UI wiring
-├── composeApp.js       Compose tab: layers, canvas, pointer interaction, export
+├── app.js               Generate tab: state, rendering, UI wiring
+├── composeApp.js        Compose tab: layers, canvas, pointer interaction, export
 ├── asciiEngine.js       Core pixel → character sampling (pure logic, no DOM)
-├── composeEngine.js    Layer data model + transform geometry (pure logic, no DOM)
-├── renderer.js            Renders a character grid to the DOM or plain text
-├── exportModule.js     Download / copy / PNG export helpers
-├── imageLoader.js        File → HTMLImageElement, with lenient MIME/extension checking
-├── presets.js              Ramp preset strings + random ramp generator
-├── fonts/                    UI display font
-└── sounds/                 UI click sound effects
+├── composeEngine.js     Layer data model + transform geometry (pure logic, no DOM)
+├── renderer.js          Renders a character grid to the DOM or plain text
+├── exportModule.js      Download / copy / PNG export helpers
+├── imageLoader.js       File → HTMLImageElement, with lenient MIME/extension checking
+├── presets.js           Ramp preset strings + random ramp generator
+├── fonts/               UI display font
+└── sounds/              UI click sound effects
 ```
 
 **Script load order** (see `index.html`): `presets → imageLoader → asciiEngine → renderer → exportModule → composeEngine → app → composeApp`. Plain scripts, no bundler — order matters.
