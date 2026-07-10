@@ -66,5 +66,5 @@ Built on Canvas 2D, Pointer Events, and the async Clipboard API (with a fallback
 
 ## Credits
 
-Drew inspiration from https://asciinator.app/ & Nothing's phones, os, aesthetic, and their dot57 font.
+Drew inspiration from asciinator.app & Nothing's phones, os, aesthetic, and their dot57 font.
 Built entirely with vanilla HTML, CSS, and JavaScript.
