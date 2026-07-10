@@ -8,7 +8,7 @@ No build step, no dependencies, no backend. Everything runs client-side.
 
 ## Live demo
 
-_Add your deployed URL here once hosted (e.g. GitHub Pages, Cloudflare Pages, Netlify)._
+(https://karagionikos.github.io/Glyph/)
 
 ## Features
 
@@ -33,18 +33,6 @@ _Add your deployed URL here once hosted (e.g. GitHub Pages, Cloudflare Pages, Ne
 **Shared**
 - Dark/light theme, persisted locally
 - Optional UI sound effects, persisted locally
-
-## Getting started
-
-Clone the repo and serve the folder with any static file server:
-
-```bash
-git clone https://github.com/your-username/glyph.git
-cd glyph
-python3 -m http.server 8000
-```
-
-Then open `http://localhost:8000`. There's no build step — opening `index.html` directly in a browser also works, since all asset paths are relative.
 
 ## Project structure
 
@@ -76,26 +64,7 @@ Compose layers are **baked**: once an image or ASCII result becomes a layer, its
 
 Built on Canvas 2D, Pointer Events, and the async Clipboard API (with a fallback for older browsers). Any current evergreen browser (Chrome, Firefox, Safari, Edge) works. No transpilation, so this targets browsers with native ES2017+ support.
 
-## Deployment
-
-Being fully static, Glyph deploys to any static host with zero configuration:
-
-- **GitHub Pages** — enable Pages in repo settings, pointed at the root
-- **Cloudflare Pages** / **Netlify** / **Vercel** — connect the repo or drag-and-drop the folder
-
-No environment variables, no server, no build command needed.
-
-## Known issues
-
-- Uploading an SVG with no intrinsic width/height (only a `viewBox`) can cause a division-by-zero in the sizing math. The initial upload fails gracefully with an error message, but the app can end up in a broken state afterward — reload to recover if this happens.
-- Compose layer drags aren't yet protected against interrupted pointer events (e.g. the pointer leaving the window mid-drag), which can occasionally leave a layer's drag state stuck.
-
-Contributions addressing either are welcome.
-
-## License
-
-_Add a license (e.g. MIT) if you intend to open-source this._
-
 ## Credits
 
-Created by [your name here]. Built entirely with vanilla HTML, CSS, and JavaScript.
+Drew inspiration from https://asciinator.app/ & Nothing's phones, os, aesthetic, and their dot57 font.
+Built entirely with vanilla HTML, CSS, and JavaScript.
