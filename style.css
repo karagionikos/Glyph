@@ -602,6 +602,9 @@ input[type="range"]::-moz-range-thumb {
 .footer-link { flex: 1; text-align: start; padding-bottom: 1%; padding-left: 10px;}
 .footer-version { flex: 1; text-align: end; padding-bottom: 1%; padding-right: 20px;}
 
+.my-link { color: var(--accent-red); text-decoration: none; }
+.my-link:visited { color: var(--accent-red); }
+
 /* ---------- Scrollbars ---------- */
 .sidebar::-webkit-scrollbar, .preview-viewport::-webkit-scrollbar { width: 8px; }
 .sidebar::-webkit-scrollbar-thumb, .preview-viewport::-webkit-scrollbar-thumb {
