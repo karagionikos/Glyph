@@ -98,3 +98,24 @@ function exportAsciiToPNG(asciiResult, colorMode, filename, opts = {}) {
     URL.revokeObjectURL(url);
   }, "image/png");
 }
+
+// ---- JSON export ----
+function asciiGridToJSON(asciiResult) {
+  const { grid, cols, rowCount } = asciiResult;
+  const rows = grid.map(row => row.map(cell => cell.char).join(""));
+  const colors = grid.map(row => row.map(cell => cell.color ?? null));
+  return JSON.stringify({ cols, rowCount, rows, colors }, null, 2);
+}
+
+function exportAsciiToJSON(asciiResult, filename) {
+  const json = asciiGridToJSON(asciiResult);
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

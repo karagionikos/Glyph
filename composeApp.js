@@ -473,7 +473,7 @@
         alert("PNG export failed.");
         return;
       }
-
+      
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -482,8 +482,10 @@
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      window.GlyphToast?.show("Downloaded ascii-composition.png");
     }, "image/png");
   });
+
 
   // ---------------------------------------------------------------------
   // Clear canvas (destructive -- confirm first)

@@ -64,7 +64,3 @@ Compose layers are **baked**: once an image or ASCII result becomes a layer, its
 
 Built on Canvas 2D, Pointer Events, and the async Clipboard API (with a fallback for older browsers). Any current evergreen browser (Chrome, Firefox, Safari, Edge) works. No transpilation, so this targets browsers with native ES2017+ support.
 
-## Credits
-
-Drew inspiration from asciinator.app & Nothing's phones, os, aesthetic, and their dot57 font.
-Built entirely with vanilla HTML, CSS, and JavaScript.

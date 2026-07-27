@@ -540,7 +540,8 @@
   const EXPORT_ACTION_LABELS = {
     copy: "Copy to clipboard",
     txt: "Download .txt",
-    png: "Download .PNG"
+    png: "Download .PNG",
+    json: "Download .JSON"
   };
 
   function syncExportActionLabel() {
@@ -551,21 +552,27 @@
   syncExportActionLabel();
 
   exportActionBtn.addEventListener("click", () => {
-    if (!lastAsciiResult) return;
-    switch (exportTypeSelect.value) {
-      case "copy":
-        copyCurrentResultToClipboard(exportActionBtn, () => flashButton(exportActionBtn, "Copied!"));
-        break;
-      case "txt":
-        downloadTextFile(asciiGridToText(lastAsciiResult), "ascii-art.txt");
-        break;
-      case "png":
-        exportAsciiToPNG(lastAsciiResult, state.colorMode, "ascii-art.png", {
-          bgMode: state.bgMode,
-          bgColor: state.bgColor,
-          scale: state.pngScale
-        });
-        break;
+  if (!lastAsciiResult) return;
+  switch (exportTypeSelect.value) {
+    case "copy":
+      copyCurrentResultToClipboard(exportActionBtn, () => flashButton(exportActionBtn, "Copied!"));
+      break;
+    case "txt":
+      downloadTextFile(asciiGridToText(lastAsciiResult), "ascii-art.txt");
+      window.GlyphToast?.show("Downloaded ascii-art.txt");
+      break;
+    case "png":
+      exportAsciiToPNG(lastAsciiResult, state.colorMode, "ascii-art.png", {
+        bgMode: state.bgMode,
+        bgColor: state.bgColor,
+        scale: state.pngScale
+      });
+      window.GlyphToast?.show("Downloaded ascii-art.png");
+      break;
+    case "json":
+      exportAsciiToJSON(lastAsciiResult, "ascii-art.json");
+      window.GlyphToast?.show("Downloaded ascii-art.json");
+      break;
     }
   });
 
@@ -613,6 +620,51 @@
   // ---- Init ----
   syncControlsFromState();
   render();
+
+  // ---- Session timer ----
+  (function setupSessionTimer() {
+    const timerEl = $("footer-timer");
+    if (!timerEl) return;
+    
+    let elapsedMs = 0;
+    let segmentStart = document.hidden ? null : performance.now();
+    let tickInterval = null;
+    
+    function formatHMS(ms) {
+      const totalSeconds = Math.floor(ms / 1000);
+      const h = Math.floor(totalSeconds / 3600);
+      const m = Math.floor((totalSeconds % 3600) / 60);
+      const s = totalSeconds % 60;
+      const pad = n => String(n).padStart(2, "0");
+      return `${pad(h)}:${pad(m)}:${pad(s)}`;
+    }
+    
+    function currentElapsed() {
+      if (segmentStart === null) return elapsedMs;
+      return elapsedMs + (performance.now() - segmentStart);
+    }
+    
+    function render() {
+      timerEl.textContent = formatHMS(currentElapsed());
+    }
+    
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+      // Fold the just-finished visible segment into the accumulator, then pause.
+      if (segmentStart !== null) {
+        elapsedMs += performance.now() - segmentStart;
+        segmentStart = null;
+      }
+      } else {
+        // Resume a fresh segment; render immediately so there's no stale display.
+        segmentStart = performance.now();
+        render();
+      }
+    });
+    
+    tickInterval = setInterval(render, 1000);
+    render();
+  })();
 
   // ---- Public API for other tabs (Compose) to read the current result ----
   window.AsciinatorGenerate = {
