@@ -7,12 +7,10 @@ const RAMP_PRESETS = {
 };
 
 function getRandomRamp() {
-  // Build a plausible dark->light ramp from a pool of common ASCII density characters
-  const pool = ["@", "%", "#", "*", "+", "=", "-", ":", ".", "$", "&", "8", "o", "a", "h", "k", "b", "d", "p", "q", "w", "m", "z", "c", "v", "u", "n", "x", "r", "j", "f", "t", "/", "\\", "|", "(", ")", "1", "{", "}", "[", "]", "?", "_", "~", "<", ">", "i", "!", "l", "I", ";", ",", "\"", "^", "`", "'", " "];
-  const len = 6 + Math.floor(Math.random() * 6); // 6-11 chars
-  const chosen = new Set();
-  while (chosen.size < len - 1) {
-    chosen.add(pool[Math.floor(Math.random() * pool.length)]);
-  }
-  return Array.from(chosen).join("") + " ";
+  // Random picks from the Detailed ramp, kept in its dark -> light order so tones still read right.
+  const pool = Array.from(RAMP_PRESETS.detailed.trim());
+  const len = 5 + Math.floor(Math.random() * 6); // 5-10 chars, plus the blank at the end
+  const picked = new Set();
+  while (picked.size < len) picked.add(Math.floor(Math.random() * pool.length));
+  return [...picked].sort((a, b) => a - b).map(i => pool[i]).join("") + " ";
 }

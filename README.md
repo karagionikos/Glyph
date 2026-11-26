@@ -18,8 +18,8 @@ No build step, no dependencies, no backend. Everything runs client-side.
 - Sampling controls: output width, height scale (compensates for monospace character aspect ratio), and pixelation
 - Tone controls: brightness, contrast, and Mono/Original color modes
 - Transparent or solid background, with a color picker
-- Export as copied text, `.txt`, or `.png` at 1x/2x/4x resolution
-- Zoom via buttons or scroll wheel
+- Export as copied text, `.txt`, `.json`, or `.png` at 1x/2x/4x resolution
+- Zoom via buttons, Ctrl/⌘ + scroll wheel, or trackpad pinch (plain scrolling pans)
 - Section-level and global reset controls
 - Send the current result to Compose as a new layer
 

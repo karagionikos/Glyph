@@ -12,10 +12,8 @@ function nextComposeLayerId() {
  * @param {string} name
  */
 function createComposeLayer(asciiResult, colorMode, name) {
-  const charW = 7;
-  const charH = 12;
-  const naturalWidth = asciiResult.cols * charW;
-  const naturalHeight = asciiResult.rowCount * charH;
+  const naturalWidth = asciiResult.cols * CHAR_W;
+  const naturalHeight = asciiResult.rowCount * CHAR_H;
 
   return {
     id: nextComposeLayerId(),
@@ -67,41 +65,6 @@ function rotatePoint(px, py, cx, cy, angleDeg) {
 /** Converts a screen-space point into the layer's local (unrotated) space. */
 function screenToLocal(layer, screenX, screenY) {
   return rotatePoint(screenX, screenY, layer.x, layer.y, -layer.rotation);
-}
-
-/**
- * Returns the 4 corners of a layer in screen space, in order:
- * top-left, top-right, bottom-right, bottom-left.
- */
-function getLayerCorners(layer) {
-  const hw = layer.width / 2;
-  const hh = layer.height / 2;
-  const local = [
-    { x: -hw, y: -hh },
-    { x: hw, y: -hh },
-    { x: hw, y: hh },
-    { x: -hw, y: hh }
-  ];
-  return local.map(p => rotatePoint(layer.x + p.x, layer.y + p.y, layer.x, layer.y, layer.rotation));
-}
-
-/** Position of the rotation handle (above top-center, offset by a fixed stalk length). */
-function getRotationHandlePos(layer, stalkLength = 28) {
-  const local = { x: layer.x, y: layer.y - layer.height / 2 - stalkLength };
-  return rotatePoint(local.x, local.y, layer.x, layer.y, layer.rotation);
-}
-
-/** Hit-test: is screen point (x,y) inside this layer's rotated bounding box? */
-function isPointInLayer(layer, x, y) {
-  const local = screenToLocal(layer, x, y);
-  const hw = layer.width / 2;
-  const hh = layer.height / 2;
-  return (
-    local.x >= layer.x - hw &&
-    local.x <= layer.x + hw &&
-    local.y >= layer.y - hh &&
-    local.y <= layer.y + hh
-  );
 }
 
 function applyResize(layer, handle, screenX, screenY, minSize = 20) {
@@ -156,9 +119,10 @@ function applyRotation(layer, screenX, screenY) {
  * @param {string} opts.bgColor
  * @param {"normal"|"multiply"|"screen"} opts.blendMode
  * @param {number} opts.scale
+ * @param {string} opts.ink       color for mono text
  */
 function compositeComposeCanvas(layers, canvasW, canvasH, opts) {
-  const { bgMode = "transparent", bgColor = "#0d0d0d", blendMode = "normal", scale = 1 } = opts;
+  const { bgMode = "transparent", bgColor = "#0d0d0d", blendMode = "normal", scale = 1, ink = "#e8e8e8" } = opts;
 
   const out = document.createElement("canvas");
   out.width = canvasW * scale;
@@ -171,42 +135,26 @@ function compositeComposeCanvas(layers, canvasW, canvasH, opts) {
     ctx.fillRect(0, 0, canvasW, canvasH);
   }
 
+  // The layer stack is drawn at full output resolution, so 2x/4x exports stay sharp instead of being a 1x image blown up.
   const stack = document.createElement("canvas");
-  stack.width = canvasW;
-  stack.height = canvasH;
+  stack.width = out.width;
+  stack.height = out.height;
   const stackCtx = stack.getContext("2d");
-
-  const charBaseW = 7;
-  const charBaseH = 12;
-  const baseFontPx = 12;
+  stackCtx.scale(scale, scale);
 
   layers.forEach(layer => {
-    const { grid, cols, rowCount } = layer.asciiResult;
-    const scaleX = layer.width / layer.naturalWidth;
-    const scaleY = layer.height / layer.naturalHeight;
-
     stackCtx.save();
     stackCtx.translate(layer.x, layer.y);
     stackCtx.rotate(degToRad(layer.rotation));
     stackCtx.translate(-layer.width / 2, -layer.height / 2);
-    stackCtx.scale(scaleX, scaleY);
-
-    stackCtx.font = `${baseFontPx}px 'SF Mono', Menlo, Consolas, monospace`;
-    stackCtx.textBaseline = "top";
-
-    grid.forEach((row, y) => {
-      row.forEach((cell, x) => {
-        stackCtx.fillStyle = layer.colorMode && cell.color ? cell.color : "#e8e8e8";
-        stackCtx.fillText(cell.char, x * charBaseW, y * charBaseH);
-      });
-    });
-
+    stackCtx.scale(layer.width / layer.naturalWidth, layer.height / layer.naturalHeight);
+    drawAsciiGrid(stackCtx, layer.asciiResult, layer.colorMode, ink);
     stackCtx.restore();
   });
 
   ctx.save();
   ctx.globalCompositeOperation = blendMode === "normal" ? "source-over" : blendMode;
-  ctx.drawImage(stack, 0, 0);
+  ctx.drawImage(stack, 0, 0, canvasW, canvasH);
   ctx.restore();
   return out;
 }

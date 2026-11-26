@@ -6,7 +6,7 @@ function renderAsciiToDOM(asciiResult, outputEl, colorMode) {
 
   if (!colorMode) {
     // Fast path: plain text, no spans needed.
-    outputEl.textContent = grid.map(row => row.map(cell => cell.char).join("")).join("\n");
+    outputEl.textContent = asciiGridToText(asciiResult);
     return;
   }
 

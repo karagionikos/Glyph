@@ -1,7 +1,7 @@
 (() => {
   const state = {
     image: null,          // HTMLImageElement | null
-    ramp: "@%#*+=-:. ",
+    ramp: RAMP_PRESETS.standard,
     densityBias: 1.0,
     width: 120,            // column count
     heightScale: 1.0,
@@ -69,13 +69,12 @@
   let currentZoom = 1;
   let lastAsciiResult = null;
   let renderQueued = false;
-  let renderRAF = null;
 
   // ---- Core render ----
   function render() {
     if (renderQueued) return;
     renderQueued = true;
-    renderRAF = requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
       renderQueued = false;
       renderNow();
     });
@@ -94,15 +93,8 @@
       return;
     }
 
-    // Mirrors the row-count formula in generateAsciiGrid (asciiEngine.js) so
-    // this estimate actually reflects the real workload for non-square
-    // images -- squaring width alone was wildly wrong for tall/portrait
-    // sources, which have far more rows than a naive cols*cols guess.
-    const aspectCorrection = 0.55;
-    const rowStep = aspectCorrection / state.heightScale;
-    const estimatedRows = Math.max(1, Math.round((state.image.height / state.image.width) * state.width * rowStep));
-    const estimatedCells = state.width * estimatedRows;
-    const showIndicator = estimatedCells > COMPUTING_INDICATOR_THRESHOLD;
+    const { cols, rows } = computeGridSize(state.image, state.width, state.heightScale);
+    const showIndicator = cols * rows > COMPUTING_INDICATOR_THRESHOLD;
 
     const doWork = () => {
       lastAsciiResult = generateAsciiGrid(state.image, {
@@ -175,49 +167,36 @@
     }
   }
 
-  fileInput.addEventListener("change", e => {
-    const file = e.target.files[0];
-    if (file) handleFile(file);
-    fileInput.value = ""; // allow re-selecting the same file consecutively
-  });
+  wireDropzone(dropzone, fileInput, handleFile);
 
-  ["dragenter", "dragover"].forEach(evt =>
-    dropzone.addEventListener(evt, e => {
+  // A file dropped outside the drop boxes would make the browser open it, wiping the app.
+  ["dragover", "drop"].forEach(evt =>
+    window.addEventListener(evt, e => {
+      if (!e.dataTransfer.types.includes("Files") || e.target.closest?.(".dropzone")) return;
       e.preventDefault();
-      dropzone.classList.add("dragover");
+      e.dataTransfer.dropEffect = "none"; // "can't drop here" cursor
     })
   );
-  ["dragleave", "drop"].forEach(evt =>
-    dropzone.addEventListener(evt, e => {
-      e.preventDefault();
-      dropzone.classList.remove("dragover");
-    })
-  );
-  dropzone.addEventListener("drop", e => {
-    const file = e.dataTransfer.files[0];
-    if (file) handleFile(file);
-  });
 
   // ---- Character ramp panel ----
   rampInput.addEventListener("input", () => {
     state.ramp = rampInput.value;
-    clearPresetActive();
+    syncPresetHighlight();
     render();
   });
 
   document.querySelectorAll(".preset-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      const preset = btn.dataset.preset;
-      state.ramp = RAMP_PRESETS[preset];
+      state.ramp = RAMP_PRESETS[btn.dataset.preset];
       rampInput.value = state.ramp;
-      document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      syncPresetHighlight();
       render();
     });
   });
 
-  function clearPresetActive() {
-    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+  // Highlights the preset the current ramp matches (none for a custom ramp).
+  function syncPresetHighlight() {
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", RAMP_PRESETS[b.dataset.preset] === state.ramp));
   }
 
   densityBiasSlider.addEventListener("input", () => {
@@ -229,7 +208,7 @@
   btnRandomRamp.addEventListener("click", () => {
     state.ramp = getRandomRamp();
     rampInput.value = state.ramp;
-    clearPresetActive();
+    syncPresetHighlight();
     render();
   });
 
@@ -306,7 +285,7 @@
 
     function typeNext() {
       if (i >= text.length) {
-        if (sound) {
+        if (sound && soundEnabled) {
           sound.currentTime = 0;
           sound.play().catch(() => {});
         }
@@ -332,7 +311,7 @@
     }
 
     document.addEventListener("click", e => {
-      if (!soundEnabled) return;
+      if (!soundEnabled || !e.isTrusted) return; // skip clicks made by code, like "Add layer" pressing other buttons
       const actionEl = e.target.closest("button, [role='button']");
       if (!actionEl || actionEl.disabled) return;
       playClickSound();
@@ -413,40 +392,15 @@
   });
 
   // ---- Section-level resets (Character ramp / Sampling / Tone) ----
-  resetRampBtn.addEventListener("click", () => {
-    state.ramp = DEFAULTS.ramp;
-    state.densityBias = DEFAULTS.densityBias;
-    rampInput.value = state.ramp;
-    densityBiasSlider.value = state.densityBias;
-    densityBiasVal.textContent = state.densityBias.toFixed(2);
-    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === "standard"));
+  function resetSection(keys) {
+    keys.forEach(key => (state[key] = DEFAULTS[key]));
+    syncControlsFromState();
     render();
-  });
+  }
 
-  resetSamplingBtn.addEventListener("click", () => {
-    state.width = DEFAULTS.width;
-    state.heightScale = DEFAULTS.heightScale;
-    state.pixelate = DEFAULTS.pixelate;
-    widthSlider.value = state.width;
-    widthVal.textContent = state.width;
-    heightScaleSlider.value = state.heightScale;
-    heightScaleVal.textContent = state.heightScale.toFixed(2);
-    pixelateSlider.value = state.pixelate;
-    pixelateVal.textContent = state.pixelate;
-    render();
-  });
-
-  resetToneBtn.addEventListener("click", () => {
-    state.brightness = DEFAULTS.brightness;
-    state.contrast = DEFAULTS.contrast;
-    state.colorMode = DEFAULTS.colorMode;
-    brightnessSlider.value = state.brightness;
-    brightnessVal.textContent = state.brightness;
-    contrastSlider.value = state.contrast;
-    contrastVal.textContent = state.contrast;
-    mixModeBtns.forEach(b => b.classList.toggle("active", (b.dataset.mix === "original") === state.colorMode));
-    render();
-  });
+  resetRampBtn.addEventListener("click", () => resetSection(["ramp", "densityBias"]));
+  resetSamplingBtn.addEventListener("click", () => resetSection(["width", "heightScale", "pixelate"]));
+  resetToneBtn.addEventListener("click", () => resetSection(["brightness", "contrast", "colorMode"]));
 
   function syncControlsFromState() {
     rampInput.value = state.ramp;
@@ -469,8 +423,7 @@
     bgColorInput.value = state.bgColor;
     resolutionSelect.value = String(state.pngScale);
     applyBackground();
-
-    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === "standard"));
+    syncPresetHighlight();
   }
 
   // ---- Zoom ----
@@ -486,15 +439,14 @@
   zoomInBtn.addEventListener("click", () => setZoom(currentZoom + ZOOM_STEP));
   zoomOutBtn.addEventListener("click", () => setZoom(currentZoom - ZOOM_STEP));
 
-  // Scroll-to-zoom on the preview itself. Trackpads and mice report wheel
-  // deltaY in very different magnitudes, so instead of scaling by the raw
-  // delta (which would zoom in huge, inconsistent jumps depending on the
-  // input device), consistent, predictable increments no
-  // matter what's generating the scroll.
+  // Ctrl/Cmd + scroll zooms the preview (a trackpad pinch arrives the same
+  // way); a plain scroll pans it. Trackpads and mice report wheel deltaY in
+  // very different magnitudes, so zoom moves in fixed steps instead of
+  // scaling by the raw delta.
   viewport.addEventListener(
     "wheel",
     e => {
-      if (!state.image) return; // nothing to zoom before an image is loaded
+      if (!state.image || !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       const direction = e.deltaY > 0 ? -1 : 1;
       setZoom(currentZoom + direction * ZOOM_STEP);
@@ -555,37 +507,31 @@
   if (!lastAsciiResult) return;
   switch (exportTypeSelect.value) {
     case "copy":
-      copyCurrentResultToClipboard(exportActionBtn, () => flashButton(exportActionBtn, "Copied!"));
+      copyCurrentResultToClipboard(exportActionBtn, () => {
+        exportActionBtn.textContent = "Copied!";
+        setTimeout(syncExportActionLabel, 1200); // back to the selected type's label, even after quick repeats
+      });
       break;
     case "txt":
       downloadTextFile(asciiGridToText(lastAsciiResult), "ascii-art.txt");
-      window.GlyphToast?.show("Downloaded ascii-art.txt");
       break;
     case "png":
       exportAsciiToPNG(lastAsciiResult, state.colorMode, "ascii-art.png", {
         bgMode: state.bgMode,
         bgColor: state.bgColor,
-        scale: state.pngScale
+        scale: state.pngScale,
+        ink: getComputedStyle(outputEl).color // mono text in the theme's color, as in the preview
       });
-      window.GlyphToast?.show("Downloaded ascii-art.png");
       break;
     case "json":
       exportAsciiToJSON(lastAsciiResult, "ascii-art.json");
-      window.GlyphToast?.show("Downloaded ascii-art.json");
       break;
     }
   });
 
-  function flashButton(btn, tempLabel) {
-    const original = btn.textContent;
-    btn.textContent = tempLabel;
-    setTimeout(() => (btn.textContent = original), 1200);
-  }
-
   // ---- Tabs ----
   document.querySelectorAll(".tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      if (btn.disabled) return;
       const targetTab = btn.dataset.tab;
 
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -628,7 +574,6 @@
     
     let elapsedMs = 0;
     let segmentStart = document.hidden ? null : performance.now();
-    let tickInterval = null;
     
     function formatHMS(ms) {
       const totalSeconds = Math.floor(ms / 1000);
@@ -662,7 +607,7 @@
       }
     });
     
-    tickInterval = setInterval(render, 1000);
+    setInterval(render, 1000);
     render();
   })();
 

@@ -13,6 +13,11 @@
 //   5. Map mappedLuminance to an index into the ramp string (dark -> light).
 //   6. If color mode is on, keep the averaged RGB as the CSS color for that
 //      character; otherwise discard hue entirely.
+// Mostly transparent cells skip all of this and become a blank space.
+
+// Past this many rows the grid gets fewer columns instead: very tall images
+// (long screenshots) would otherwise mean millions of cells and freeze the tab.
+const MAX_ROWS = 1000;
 
 function clamp01(v) {
   return Math.max(0, Math.min(1, v));
@@ -33,6 +38,17 @@ function applyBrightnessContrast(lum, brightness, contrast) {
 }
 
 /**
+ * Output grid size for an image. Monospace glyphs are roughly 0.55 as wide
+ * as they are tall; heightScale lets the user compensate for that (or
+ * exaggerate it) by changing how many rows the image gets.
+ */
+function computeGridSize(img, cols, heightScale) {
+  const rows = Math.max(1, Math.round((img.height / img.width) * cols * (0.55 / heightScale)));
+  if (rows <= MAX_ROWS) return { cols, rows };
+  return { cols: Math.max(1, Math.round((cols * MAX_ROWS) / rows)), rows: MAX_ROWS };
+}
+
+/**
  * Reads the source image into a working canvas at a resolution matching
  * (cols x rows), where each output cell is the average color of its
  * corresponding block of source pixels. `pixelateBlocks` coarsens this
@@ -48,6 +64,7 @@ function computeSampleGrid(img, cols, rows, pixelateBlocks, workCanvas) {
   workCanvas.width = effCols;
   workCanvas.height = effRows;
   ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high"; // the default "low" skips most source pixels on big downscales
   ctx.drawImage(img, 0, 0, effCols, effRows);
 
   const { data } = ctx.getImageData(0, 0, effCols, effRows);
@@ -69,40 +86,28 @@ function computeSampleGrid(img, cols, rows, pixelateBlocks, workCanvas) {
 
 /**
  * Produces the final character grid.
- * Returns: { rows: [{ char, color }[]][], cols, rows: rowCount }
+ * Returns: { grid: { char, color }[][], cols, rowCount }
  */
 function generateAsciiGrid(img, opts, workCanvas) {
-  const {
-    cols,
-    heightScale,
-    pixelate,
-    ramp,
-    densityBias,
-    brightness,
-    contrast,
-    invert,
-    colorMode
-  } = opts;
-
-  // Monospace glyphs are roughly ~0.5-0.6 width:height. heightScale lets the
-  // user compensate for that (or exaggerate it) without changing row COUNT --
-  // it only affects how many source rows get compressed into each output row.
-  const aspectCorrection = 0.55; // baseline monospace correction
-  const rowStep = aspectCorrection / heightScale;
-  const rows = Math.max(1, Math.round((img.height / img.width) * cols * rowStep));
+  const { heightScale, pixelate, ramp, densityBias, brightness, contrast, colorMode } = opts;
+  const { cols, rows } = computeGridSize(img, opts.cols, heightScale);
 
   const grid = computeSampleGrid(img, cols, rows, pixelate, workCanvas);
-  const rampChars = ramp.length > 0 ? ramp.split("") : [" "];
+  // Split by what the user sees as one character, so emoji (even multi-part ones) stay whole.
+  const rampChars = ramp.length > 0 ? Array.from(new Intl.Segmenter().segment(ramp), s => s.segment) : [" "];
   const rampLen = rampChars.length;
 
   const output = new Array(rows);
   for (let y = 0; y < rows; y++) {
     output[y] = new Array(cols);
     for (let x = 0; x < cols; x++) {
-      const { r, g, b } = grid[y][x];
+      const { r, g, b, a } = grid[y][x];
+      if (a < 128) {
+        output[y][x] = { char: " ", color: null };
+        continue;
+      }
       let lum = luminance(r, g, b);
       lum = applyBrightnessContrast(lum, brightness, contrast);
-      if (invert) lum = 1 - lum;
 
       // Density bias curve.
       const biased = clamp01(Math.pow(lum, 1 / densityBias));

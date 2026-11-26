@@ -1,7 +1,11 @@
-// Export helpers: plain text download, PNG snapshot of the rendered ascii (respecting color mode), and copy-to-clipboard (always plain text).
+// Export helpers: file downloads, PNG rendering of ascii grids (respecting color mode), and copy-to-clipboard (always plain text).
 
-function downloadTextFile(text, filename) {
-  const blob = new Blob([text], { type: "text/plain" });
+// One character cell at 1x. Compose layer sizes and both PNG exports use it;
+// the font size equals the row height, matching the CSS line-height: 1.
+const CHAR_W = 7;
+const CHAR_H = 12;
+
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -10,6 +14,20 @@ function downloadTextFile(text, filename) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  window.GlyphToast?.show(`Downloaded ${filename}`);
+}
+
+function downloadTextFile(text, filename) {
+  downloadBlob(new Blob([text], { type: "text/plain" }), filename);
+}
+
+function downloadCanvasPNG(canvas, filename) {
+  canvas.toBlob(blob => {
+    if (blob) return downloadBlob(blob, filename);
+    // Usually means the canvas is past the browser's size limit.
+    console.error("PNG export failed: canvas.toBlob returned null");
+    alert("PNG export failed. Try a lower resolution.");
+  }, "image/png");
 }
 
 async function copyTextToClipboard(text) {
@@ -34,88 +52,60 @@ async function copyTextToClipboard(text) {
   }
 }
 
+/** Draws an ascii grid at 1x cell size, honoring per-cell color when colorMode is true. Callers apply any ctx.scale() first. */
+function drawAsciiGrid(ctx, asciiResult, colorMode, ink) {
+  ctx.font = `${CHAR_H}px 'SF Mono', Menlo, Consolas, monospace`;
+  ctx.textBaseline = "top";
+  asciiResult.grid.forEach((row, y) => {
+    row.forEach((cell, x) => {
+      ctx.fillStyle = colorMode && cell.color ? cell.color : ink;
+      ctx.fillText(cell.char, x * CHAR_W, y * CHAR_H);
+    });
+  });
+}
+
 /**
- * Renders the ascii grid to a PNG by drawing each character onto a canvas
- * with a monospace font, honoring per-cell color when colorMode is true.
+ * Renders the ascii grid to a PNG and downloads it.
  *
  * @param {object} asciiResult
- * @param {boolean} colorMode    
+ * @param {boolean} colorMode
  * @param {string} filename
  * @param {object} opts
  * @param {"transparent"|"solid"} opts.bgMode
  * @param {string} opts.bgColor
- * @param {number} opts.scale     
- *                                 
- *                                 
- *                                 
+ * @param {number} opts.scale     resolution multiplier (1, 2 or 4)
+ * @param {string} opts.ink       color for mono text
  */
 function exportAsciiToPNG(asciiResult, colorMode, filename, opts = {}) {
-  const { bgMode = "transparent", bgColor = "#0a0a0a", scale = 1 } = opts;
-  const { grid, cols, rowCount } = asciiResult;
-
-  const baseCharW = 7;
-  const baseCharH = 12;
-  const baseFontPx = 12;
-
-  const charW = baseCharW * scale;
-  const charH = baseCharH * scale;
+  const { bgMode = "transparent", bgColor = "#0a0a0a", scale = 1, ink = "#e8e8e8" } = opts;
+  const width = asciiResult.cols * CHAR_W;
+  const height = asciiResult.rowCount * CHAR_H;
 
   const canvas = document.createElement("canvas");
-  canvas.width = cols * charW;
-  canvas.height = rowCount * charH;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
 
   // Transparent mode: leave the canvas untouched
   if (bgMode === "solid") {
     ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, width, height);
   }
 
-  ctx.font = `${baseFontPx * scale}px 'SF Mono', Menlo, Consolas, monospace`;
-  ctx.textBaseline = "top";
-
-  grid.forEach((row, y) => {
-    row.forEach((cell, x) => {
-      ctx.fillStyle = colorMode && cell.color ? cell.color : "#e8e8e8";
-      ctx.fillText(cell.char, x * charW, y * charH);
-    });
-  });
-
-  canvas.toBlob(blob => {
-    if (!blob) {
-      console.error("PNG export failed: canvas.toBlob returned null");
-      alert("PNG export failed.");
-      return;
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  }, "image/png");
+  drawAsciiGrid(ctx, asciiResult, colorMode, ink);
+  downloadCanvasPNG(canvas, filename);
 }
 
 // ---- JSON export ----
 function asciiGridToJSON(asciiResult) {
   const { grid, cols, rowCount } = asciiResult;
-  const rows = grid.map(row => row.map(cell => cell.char).join(""));
-  const colors = grid.map(row => row.map(cell => cell.color ?? null));
-  return JSON.stringify({ cols, rowCount, rows, colors }, null, 2);
+  const data = { cols, rowCount, rows: asciiGridToText(asciiResult).split("\n") };
+  // Mono results have no colors: leave them out rather than writing one null per cell.
+  if (grid.some(row => row.some(cell => cell.color))) data.colors = grid.map(row => row.map(cell => cell.color));
+  return JSON.stringify(data);
 }
 
 function exportAsciiToJSON(asciiResult, filename) {
-  const json = asciiGridToJSON(asciiResult);
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([asciiGridToJSON(asciiResult)], { type: "application/json" }), filename);
 }

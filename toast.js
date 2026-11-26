@@ -34,6 +34,7 @@
     container.appendChild(toast);
 
     requestAnimationFrame(() => toast.classList.add("visible"));
+    setTimeout(() => dismiss(toast), 4000);
   }
 
   function dismiss(toast) {

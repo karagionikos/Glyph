@@ -74,8 +74,7 @@
       li.className = "element-row" + (layer.id === composeState.selectedLayerId ? " selected" : "");
       li.dataset.layerId = layer.id;
 
-      const thumbGrid = layer.asciiResult.grid;
-      const thumbText = thumbGrid.map(row => row.map(c => c.char).join("")).join("\n");
+      const thumbText = asciiGridToText(layer.asciiResult);
 
       li.innerHTML = `
         <span class="element-index">${displayIdx + 1}</span>
@@ -142,30 +141,17 @@
       const el = document.createElement("div");
       el.className = "compose-layer" + (layer.id === composeState.selectedLayerId ? " selected" : "");
       el.dataset.layerId = layer.id;
-      el.style.left = `${layer.x - layer.width / 2}px`;
-      el.style.top = `${layer.y - layer.height / 2}px`;
-      el.style.width = `${layer.width}px`;
-      el.style.height = `${layer.height}px`;
-      el.style.transform = `rotate(${layer.rotation}deg)`;
 
-      const pre = document.createElement("pre");
-      // Scale the baked natural-size text block to fill the layer's current
-      // width/height -- mirrors the ctx.scale() approach used at export time.
-      const scaleX = layer.width / layer.naturalWidth;
-      const scaleY = layer.height / layer.naturalHeight;
-      pre.style.width = `${layer.naturalWidth}px`;
-      pre.style.height = `${layer.naturalHeight}px`;
-      pre.style.transform = `scale(${scaleX}, ${scaleY})`;
-
-      if (layer.colorMode) {
-        // Colored layers need per-char spans; reuse renderAsciiToDOM's
-        // batching logic for consistency with Generate's preview.
-        renderAsciiToDOM(layer.asciiResult, pre, true);
-      } else {
-        pre.textContent = layer.asciiResult.grid.map(row => row.map(c => c.char).join("")).join("\n");
+      // Layers are baked, so their text (thousands of colored spans for a
+      // photo) is built once and moved into each redraw instead of rebuilt.
+      if (!layer.preEl) {
+        layer.preEl = document.createElement("pre");
+        layer.preEl.style.width = `${layer.naturalWidth}px`;
+        layer.preEl.style.height = `${layer.naturalHeight}px`;
+        renderAsciiToDOM(layer.asciiResult, layer.preEl, layer.colorMode);
       }
-
-      el.appendChild(pre);
+      el.appendChild(layer.preEl);
+      applyLayerTransform(el, layer);
 
       if (layer.id === composeState.selectedLayerId) {
         appendHandles(el);
@@ -246,9 +232,11 @@
     beginDragListeners();
   }
 
+  // A touch can end in pointercancel instead of pointerup (system gestures, the browser taking over).
   function beginDragListeners() {
     window.addEventListener("pointermove", onDragMove);
-    window.addEventListener("pointerup", onDragEnd, { once: true });
+    window.addEventListener("pointerup", onDragEnd);
+    window.addEventListener("pointercancel", onDragEnd);
   }
 
   function onDragMove(e) {
@@ -272,23 +260,23 @@
 
   function updateLayerElementTransform(layer) {
     const el = canvasEl.querySelector(`.compose-layer[data-layer-id="${layer.id}"]`);
-    if (!el) return;
+    if (el) applyLayerTransform(el, layer);
+  }
+
+  function applyLayerTransform(el, layer) {
     el.style.left = `${layer.x - layer.width / 2}px`;
     el.style.top = `${layer.y - layer.height / 2}px`;
     el.style.width = `${layer.width}px`;
     el.style.height = `${layer.height}px`;
     el.style.transform = `rotate(${layer.rotation}deg)`;
-
-    const pre = el.querySelector("pre");
-    if (pre) {
-      const scaleX = layer.width / layer.naturalWidth;
-      const scaleY = layer.height / layer.naturalHeight;
-      pre.style.transform = `scale(${scaleX}, ${scaleY})`;
-    }
+    // Stretch the baked natural-size text to the layer's current size, like ctx.scale() at export.
+    layer.preEl.style.transform = `scale(${layer.width / layer.naturalWidth}, ${layer.height / layer.naturalHeight})`;
   }
 
   function onDragEnd() {
     window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragEnd);
+    window.removeEventListener("pointercancel", onDragEnd);
     activeDrag = null;
     refreshUI(); // one full, correct rebuild now that the drag has settled
   }
@@ -347,11 +335,10 @@
     cols: 100,
     heightScale: 1,
     pixelate: 0,
-    ramp: "@%#*+=-:. ",
+    ramp: RAMP_PRESETS.standard,
     densityBias: 1,
     brightness: 0,
     contrast: 0,
-    invert: false,
     colorMode: true // uploaded photos are more legible as ASCII with color retained
   };
 
@@ -374,28 +361,7 @@
     }
   }
 
-  fileInput.addEventListener("change", e => {
-    const file = e.target.files[0];
-    if (file) handleComposeFile(file);
-    fileInput.value = ""; // allow re-selecting the same file consecutively
-  });
-
-  ["dragenter", "dragover"].forEach(evt =>
-    dropzone.addEventListener(evt, e => {
-      e.preventDefault();
-      dropzone.classList.add("dragover");
-    })
-  );
-  ["dragleave", "drop"].forEach(evt =>
-    dropzone.addEventListener(evt, e => {
-      e.preventDefault();
-      dropzone.classList.remove("dragover");
-    })
-  );
-  dropzone.addEventListener("drop", e => {
-    const file = e.dataTransfer.files[0];
-    if (file) handleComposeFile(file);
-  });
+  wireDropzone(dropzone, fileInput, handleComposeFile);
 
   // ---------------------------------------------------------------------
   // Background panel
@@ -464,26 +430,11 @@
       bgMode: composeState.bgMode,
       bgColor: composeState.bgColor,
       blendMode: composeState.blendMode,
-      scale: composeState.pngScale
+      scale: composeState.pngScale,
+      ink: getComputedStyle(canvasEl).color // mono text in the theme's color, as on screen
     });
 
-    outCanvas.toBlob(blob => {
-      if (!blob) {
-        console.error("PNG export failed: canvas.toBlob returned null");
-        alert("PNG export failed.");
-        return;
-      }
-      
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ascii-composition.png";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      window.GlyphToast?.show("Downloaded ascii-composition.png");
-    }, "image/png");
+    downloadCanvasPNG(outCanvas, "ascii-composition.png");
   });
 
 
@@ -520,11 +471,11 @@
     applyComposeZoom();
   });
 
-  // Scroll-to-zoom on the compose viewport, mirroring the Generate tab's
+  // Ctrl/Cmd + scroll (or a trackpad pinch) zooms and a plain scroll pans, as in the Generate tab.
   viewport.addEventListener(
     "wheel",
     e => {
-      if (composeState.layers.length === 0) return; // nothing to zoom with an empty canvas
+      if (composeState.layers.length === 0 || !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
       const direction = e.deltaY > 0 ? -1 : 1;
       composeZoom = Math.min(4, Math.max(0.2, composeZoom + direction * 0.1));
