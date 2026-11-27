@@ -15,9 +15,9 @@
   <audio id="brand-sound" src="sounds/oi!.mp3" preload="auto"></audio>
   <audio id="click-sound" src="sounds/oi!-touch.mp3" preload="auto"></audio>
 
-  <nav class="tabs">
-    <button class="tab-btn active" data-tab="generate">Generate</button>
-    <button class="tab-btn" data-tab="compose">Compose</button>
+  <nav class="tabs" role="tablist" aria-label="Mode">
+    <button class="tab-btn active" data-tab="generate" role="tab" id="tab-generate" aria-controls="panel-generate" aria-selected="true">Generate</button>
+    <button class="tab-btn" data-tab="compose" role="tab" id="tab-compose" aria-controls="panel-compose" aria-selected="false" tabindex="-1">Compose</button>
   </nav>
 
   <div class="topbar-actions">
@@ -34,15 +34,15 @@
       </button>
     </div>
     <div class="theme-toggle">
-      <button id="btn-theme-dark" class="theme-toggle-btn" data-theme-option="dark" title="Dark theme">D</button>
-      <button id="btn-theme-light" class="theme-toggle-btn" data-theme-option="light" title="Light theme">L</button>
+      <button id="btn-theme-dark" class="theme-toggle-btn" data-theme-option="dark" title="Dark theme" aria-label="Dark theme">D</button>
+      <button id="btn-theme-light" class="theme-toggle-btn" data-theme-option="light" title="Light theme" aria-label="Light theme">L</button>
     </div>
   </div>
 </header>
 
 <main class="layout-outer">
 
-<div class="layout tab-panel active" data-tab-panel="generate">
+<div class="layout tab-panel active" data-tab-panel="generate" id="panel-generate" role="tabpanel" aria-labelledby="tab-generate">
 
   <!-- LEFT: PREVIEW -->
   <section class="preview-panel">
@@ -68,8 +68,8 @@
     <div class="preview-footer">
       <span class="zoom-controls" id="zoom-pct">100%</span>
       <div class="zoom-controls">
-        <button id="zoom-in" class="icon-btn">+</button>
-        <button id="zoom-out" class="icon-btn">−</button>
+        <button id="zoom-in" class="icon-btn" aria-label="Zoom in">+</button>
+        <button id="zoom-out" class="icon-btn" aria-label="Zoom out">−</button>
       </div>
     </div>
   </section>
@@ -89,7 +89,7 @@
             <small>Drop or browse · PNG, JPG, WEBP, SVG, GIF</small>
           </span>
         </label>
-        <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" hidden>
+        <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" class="visually-hidden">
       </div>
     </section>
 
@@ -220,7 +220,7 @@
 </div>
 
 <!-- ==================== COMPOSE TAB ==================== -->
-<div class="layout tab-panel" data-tab-panel="compose" hidden>
+<div class="layout tab-panel" data-tab-panel="compose" id="panel-compose" role="tabpanel" aria-labelledby="tab-compose" hidden>
 
   <!-- LEFT: COMPOSE CANVAS -->
   <section class="preview-panel">
@@ -238,8 +238,8 @@
     <div class="preview-footer">
       <span class="zoom-controls" id="compose-zoom-pct">100%</span>
       <div class="zoom-controls">
-        <button id="compose-zoom-in" class="icon-btn">+</button>
-        <button id="compose-zoom-out" class="icon-btn">−</button>
+        <button id="compose-zoom-in" class="icon-btn" aria-label="Zoom in">+</button>
+        <button id="compose-zoom-out" class="icon-btn" aria-label="Zoom out">−</button>
       </div>
     </div>
   </section>
@@ -259,7 +259,7 @@
             <small>Drop or browse · PNG, JPG, WEBP, SVG, GIF</small>
           </span>
         </label>
-        <input type="file" id="compose-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" hidden>
+        <input type="file" id="compose-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" class="visually-hidden">
 
         <button id="btn-add-current-ascii" class="full-btn" disabled>+ Add current ASCII</button>
       </div>
@@ -275,6 +275,7 @@
       <div class="panel-body">
         <ul id="elements-list" class="elements-list"></ul>
         <p id="elements-empty-note" class="elements-empty-note">No elements yet</p>
+        <p id="elements-keys-hint" class="elements-keys-hint">Arrows move · <span data-resize-key>Ctrl</span> + arrows resize · [ ] rotate · Shift for bigger steps</p>
       </div>
     </section>
 

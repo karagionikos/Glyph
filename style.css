@@ -13,9 +13,10 @@
   --input-bg: #1a1a1a;
   --text-primary: #e8e8e8;
   --text-secondary: #8a8a8a;
-  --text-dim: #5a5a5a;
+  --text-dim: #858585; /* ≥4.5:1 on every dark surface it sits on */
   --accent: #e8e8e8;
   --accent-red: #c94f4f;
+  --accent-red-ink: #c94f4f; /* red used as text */
   --radius: 20px;
   --radius-sm: 10px;
   --checker-tile: #1a1a1a;
@@ -33,6 +34,30 @@
   --danger-hover-border: #4a2020;
   --danger-hover-text: #e88;
   --page-inset: clamp(24px, 7vw, 140px);
+
+  --font-ui: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --text-control: 13px;
+  --text-label: 11px;
+
+  /* Targets: 24px minimum everywhere, 44px on touch screens. */
+  --target-min: 24px;
+  --target-touch: 44px;
+  --space-1: 4px;
+
+  /* Height of the fade that marks more sidebar content below the fold. */
+  --fade-edge: 48px;
+
+  /* Focus: ink ring, offset so the surface shows between ring and control. */
+  --focus-ring: var(--text-primary);
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* Motion: colour/opacity feedback only; nothing animates on load or scroll. */
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-spin: 800ms;
+  --press-opacity: .8;
 }
 
 :root[data-theme="light"] {
@@ -41,10 +66,11 @@
   --panel-border: #e2e2e0;
   --input-bg: #efefed;
   --text-primary: #1c1c1a;
-  --text-secondary: #6b6b68;
-  --text-dim: #9b9b97;
+  --text-secondary: #5f5f5c; /* ≥4.5:1 on --active-bg */
+  --text-dim: #666663; /* ≥4.5:1 on every light surface it sits on */
   --accent: #1c1c1a;
   --accent-red: #c94f4f;
+  --accent-red-ink: #b23f3f; /* #c94f4f is 4.08:1 on --bg here */
   --checker-tile: #e4e4e1;
   --checker-base: #f0f0ee;
   --scrollbar-thumb: #d8d8d5;
@@ -63,11 +89,29 @@
 
 * { box-sizing: border-box; }
 
+/* Author display rules (e.g. .field-row's flex) would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text-primary);
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   height: 100vh;
   display: flex;
@@ -100,7 +144,7 @@ body {
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;;
+  font-family: var(--font-ui);
   padding: 10px 16px;
   border-radius: 999px;
   font-size: 13px;
@@ -120,7 +164,7 @@ body {
 }
 
 .theme-toggle-btn {
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   background: transparent;
   border: none;
   color: var(--text-dim);
@@ -131,8 +175,6 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
-
-.theme-toggle-btn:hover { color: var(--text-primary); }
 
 .theme-toggle-btn.active {
   background: var(--active-bg);
@@ -153,8 +195,6 @@ body {
   justify-content: center;
 }
 
-#btn-sound-off:hover { color: var(--accent-red); }
-
 .topbar-actions {
   margin-left: auto;
   display: flex;
@@ -163,21 +203,24 @@ body {
 }
 
 .icon-btn {
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   background: transparent;
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   padding: 6px 8px;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
   border-radius: var(--radius-sm);
   font-size: 15px;
   background-color: var(--panel-bg);
 }
 
-.icon-btn:hover { color: var(--accent-red); background: var(--hover-bg); }
+.text-btn { font-size: var(--text-control); }
 
 .icon-btn:disabled {
   opacity: 0.35;
@@ -313,6 +356,13 @@ body {
   flex-direction: column;
   gap: 12px;
   padding-right: 4px;
+  scroll-padding-bottom: var(--fade-edge); /* a focused control never lands inside the fade */
+}
+
+/* The scrollbar is hidden, so the bottom edge fades while more controls sit
+   below the fold (app.js sets .has-more). The mask only reads alpha. */
+.sidebar.has-more {
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--fade-edge)), transparent);
 }
 
 .sidebar, .preview-viewport {
@@ -364,10 +414,16 @@ body {
   align-items: center;
   gap: 14px;
   padding: 12px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
-.dropzone-icon:hover { background: var(--dropzone-hover-border); }
+/* The file input is visually hidden, so its keyboard focus shows on the drop box. */
+.dropzone:has(+ input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .dropzone.dragover { border-color: var(--accent-red); background: var(--dragover-bg); }
 
 .dropzone.is-loading {
@@ -376,7 +432,7 @@ body {
 }
 
 .dropzone.is-loading .dropzone-icon {
-  animation: spin 0.8s linear infinite;
+  animation: spin var(--dur-spin) linear infinite;
 }
 
 .dropzone.is-loading .dropzone-text strong::after {
@@ -394,7 +450,7 @@ body {
    overlay that would cause layout flicker on every slider tick. */
 .preview-viewport.is-computing .ascii-output {
   opacity: 0.85;
-  transition: opacity 0.1s;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
 .dropzone-icon {
@@ -423,7 +479,7 @@ body {
 }
 
 .preset-btn {
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   background: transparent;
   border: none;
   color: var(--text-secondary);
@@ -447,8 +503,6 @@ body {
   letter-spacing: 1px;
 }
 
-.ramp-input:focus { outline: none; border-color: var(--border-strong); }
-
 /* ---------- Field rows / sliders ---------- */
 .field-row {
   display: flex;
@@ -460,9 +514,11 @@ body {
 .field-row label { color: var(--text-primary); font-weight: 500; }
 .field-value { color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 
+/* The box is a 24px hit area; the visible dotted track stays 4px. The negative
+   top margin keeps the track close to its label, so label + slider read as a pair. */
 input[type="range"] {
   width: 100%;
-  height: 4px;
+  height: var(--target-min);
   -webkit-appearance: none;
   background-color: transparent;
   background-image: repeating-linear-gradient(
@@ -476,8 +532,10 @@ input[type="range"] {
   background-size: 100% 4px;
   background-repeat: no-repeat;
   border-radius: 999px;
-  margin: 4px 0 4px;
+  margin: calc(var(--target-min) / -2) 0 var(--space-1);
 }
+
+input[type="range"]:last-child { margin-bottom: calc(var(--target-min) / -2); }
 
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -490,10 +548,10 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--text-primary);
+  width: 8px;
+  height: 8px;
+  border-radius: 30%;
+  background: var(--accent-red);
   border: none;
   cursor: pointer;
 }
@@ -504,7 +562,7 @@ input[type="range"]::-moz-range-thumb {
   background: var(--input-bg);
   border: 0px solid var(--panel-border);
   color: var(--text-primary);
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   padding: 9px;
   border-radius: var(--radius-sm);
   font-size: 13px;
@@ -512,7 +570,6 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 4px;
 }
 
-.full-btn:hover:not(:disabled) { background: var(--hover-bg); }
 .full-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .export-body { gap: 8px; }
@@ -528,7 +585,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .segment-btn {
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   background: transparent;
   border: 0px;
   color: var(--text-secondary);
@@ -542,7 +599,7 @@ input[type="range"]::-moz-range-thumb {
 
 .color-swatch {
   width: 32px;
-  height: 22px;
+  height: var(--target-min);
   border: 0px solid var(--panel-border);
   background: none;
   cursor: pointer;
@@ -564,8 +621,12 @@ input[type="range"]::-moz-range-thumb {
 .footer-version-group { flex: 1; display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding-bottom: 1%; padding-right: 20px; }
 .footer-timer { font-variant-numeric: tabular-nums; }
 
-.my-link { color: var(--accent-red); text-decoration: none; }
-.my-link:visited { color: var(--accent-red); }
+/* Underlined: the red alone is ~1.2:1 against the grey text around it. */
+.my-link, .my-link:visited {
+  color: var(--accent-red-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---------- Scrollbars ---------- */
 .sidebar::-webkit-scrollbar, .preview-viewport::-webkit-scrollbar { width: 8px; }
@@ -579,18 +640,24 @@ input[type="range"]::-moz-range-thumb {
   .layout { grid-template-columns: 1fr 300px; }
 }
 
+/* Phones and tablets: the page scrolls, so the controls get their full height
+   instead of a short scroll box under the preview. */
 @media (max-width: 900px) {
+  body { height: auto; min-height: 100vh; }
+  .layout-outer, .layout { overflow: visible; }
   .layout {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(320px, 55vh) auto;
   }
-  .sidebar { max-height: 45vh; }
+  .sidebar { overflow: visible; padding-right: 0; }
 }
 
 @media (max-width: 560px) {
   .topbar { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   .topbar-actions { width: 100%; justify-content: space-between; margin-left: 0; }
   .layout { padding: 10px 14px; }
+  .pagefooter { gap: 12px; padding: 8px 14px; }
+  .footer-link, .footer-version-group { padding-left: 0; padding-right: 0; }
 }
 
 /* ---------- Toasts ---------- */
@@ -618,11 +685,10 @@ input[type="range"]::-moz-range-thumb {
   border-radius: var(--radius-sm);
   padding: 10px 12px 10px 16px;
   font-size: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   pointer-events: auto;
   opacity: 0;
   transform: translateY(-8px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
 }
 
 .toast-icon {
@@ -650,12 +716,10 @@ input[type="range"]::-moz-range-thumb {
   padding: 2px;
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
   border-radius: 4px;
-}
-
-.toast-close:hover {
-  color: var(--accent-red);
-  background: var(--hover-bg);
 }
 
 /* ==================== Tab panel switching ==================== */
@@ -701,11 +765,6 @@ input[type="range"]::-moz-range-thumb {
 
 .compose-layer.selected {
   outline: 1px solid var(--canvas-ink);
-  outline-offset: 4px;
-}
-
-.compose-layer:not(.selected):hover {
-  outline: 1px dashed var(--text-dim);
   outline-offset: 4px;
 }
 
@@ -781,7 +840,7 @@ input[type="range"]::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  background: var(--active-bg);
+  background: var(--panel-bg); /* dim text is only 3.9:1 on --active-bg */
   color: var(--text-dim);
   font-size: 10px;
   display: flex;
@@ -794,7 +853,7 @@ input[type="range"]::-moz-range-thumb {
   width: 32px;
   height: 32px;
   border-radius: 4px;
-  background: #0d0d0d;
+  background: var(--checker-base);
   overflow: hidden;
   flex-shrink: 0;
   display: flex;
@@ -806,12 +865,34 @@ input[type="range"]::-moz-range-thumb {
   font-size: 2px;
   line-height: 1;
   margin: 0;
-  color: #e8e8e8;
+  color: var(--canvas-ink);
   white-space: pre;
   transform: scale(1);
 }
 
 .element-info { flex: 1; min-width: 0; }
+
+/* The name block is the row's keyboard handle: a button that selects the layer
+   and takes arrow keys (composeApp.js). Reset so it looks like the text it was. */
+.element-select {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Shown only while a layer row has keyboard focus. */
+.elements-keys-hint {
+  display: none;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--text-label);
+}
+
+.elements-list:focus-within ~ .elements-keys-hint { display: block; }
 .element-name { font-size: 12px; font-weight: 500; display: block; }
 .element-dims { font-size: 11px; color: var(--text-dim); }
 
@@ -828,7 +909,7 @@ input[type="range"]::-moz-range-thumb {
 
 /* ==================== Select inputs ==================== */
 .select-input {
-  font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   width: 100%;
   background: var(--input-bg);
   border: 0px solid var(--panel-border);
@@ -839,13 +920,54 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
 }
 
-.select-input-narrow { width: auto; flex-shrink: 0; font-family: "Ndot57", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;}
+.select-input-narrow { width: auto; flex-shrink: 0; font-family: var(--font-ui);}
 
 .export-row { display: flex; gap: 8px;}
 .export-row .full-btn { margin-top: 0;}
 
-.danger-btn:hover:not(:disabled) {
-  background: var(--danger-hover-bg);
-  border-color: var(--danger-hover-border);
-  color: var(--danger-hover-text);
+/* ==================== Interaction states ==================== */
+/* One pattern for every control: hover brightens the text and lifts the fill one
+   tonal step, press dims, and all of it is a short colour/opacity change. */
+.tab-btn, .theme-toggle-btn, .icon-btn, .preset-btn, .segment-btn, .full-btn,
+.select-input, .toast-close, .dropzone, .dropzone-icon, .element-row {
+  transition:
+    color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+:is(.tab-btn, .theme-toggle-btn, .icon-btn, .preset-btn, .segment-btn, .full-btn, .toast-close):active:not(:disabled) {
+  opacity: var(--press-opacity);
+}
+
+@media (hover: hover) {
+  :is(.tab-btn, .theme-toggle-btn, .preset-btn, .segment-btn):not(.active):hover { color: var(--text-primary); }
+  .icon-btn:hover, .toast-close:hover { color: var(--text-primary); background: var(--hover-bg); }
+  .full-btn:hover:not(:disabled), .select-input:hover { background: var(--active-bg); }
+  .dropzone:hover { background: var(--dropzone-hover-bg); }
+  .dropzone:hover .dropzone-icon { background: var(--dropzone-hover-border); color: var(--text-primary); }
+  .element-row:not(.selected):hover { border-color: var(--panel-border); }
+  .compose-layer:not(.selected):hover { outline: 1px dashed var(--text-dim); outline-offset: 4px; }
+
+  /* Red on hover only where the action destroys something. */
+  .layer-delete-btn:hover,
+  .danger-btn:hover:not(:disabled) {
+    background: var(--danger-hover-bg);
+    border-color: var(--danger-hover-border);
+    color: var(--danger-hover-text);
+  }
+}
+
+@media (pointer: coarse) {
+  /* shortcut: sliders stay at the 24px minimum on touch; a 44px box would overlap their labels. */
+  :is(.icon-btn, .theme-toggle-btn, .tab-btn, .preset-btn, .segment-btn, .full-btn, .select-input, .ramp-input, .color-swatch, .toast-close, .element-select) {
+    min-height: var(--target-touch);
+  }
+  :is(.icon-btn, .theme-toggle-btn, .color-swatch, .toast-close) { min-width: var(--target-touch); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropzone.is-loading .dropzone-icon { animation: none; } /* the "loading…" label carries the state */
+  .toast, .toast.leaving { transform: none; } /* fade only; the fade's transitionend removes the toast */
 }

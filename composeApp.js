@@ -62,7 +62,16 @@
     exportPngBtn.disabled = composeState.layers.length === 0;
   }
 
+  const formatDims = layer => `${Math.round(layer.width)} × ${Math.round(layer.height)}`;
+
   function renderElementsList() {
+    // Rebuilding the rows drops keyboard focus, so note which layer and control
+    // had it, and put it back afterwards.
+    const focusedEl = elementsList.contains(document.activeElement) ? document.activeElement : null;
+    const focusedRow = focusedEl?.closest(".element-row");
+    const focusedIndex = focusedRow ? [...elementsList.children].indexOf(focusedRow) : -1;
+    const focusedControl = focusedEl && [".element-select", ".layer-reset-btn", ".layer-delete-btn"].find(sel => focusedEl.matches(sel));
+
     elementsList.innerHTML = "";
     elementsEmptyNote.hidden = composeState.layers.length > 0;
 
@@ -70,19 +79,20 @@
     const topDown = [...composeState.layers].reverse();
 
     topDown.forEach((layer, displayIdx) => {
+      const isSelected = layer.id === composeState.selectedLayerId;
       const li = document.createElement("li");
-      li.className = "element-row" + (layer.id === composeState.selectedLayerId ? " selected" : "");
+      li.className = "element-row" + (isSelected ? " selected" : "");
       li.dataset.layerId = layer.id;
 
       const thumbText = asciiGridToText(layer.asciiResult);
 
       li.innerHTML = `
         <span class="element-index">${displayIdx + 1}</span>
-        <span class="element-thumb"><pre>${escapeHtml(thumbText)}</pre></span>
-        <span class="element-info">
+        <span class="element-thumb" aria-hidden="true"><pre>${escapeHtml(thumbText)}</pre></span>
+        <button type="button" class="element-info element-select" aria-pressed="${isSelected}" aria-describedby="elements-keys-hint">
           <span class="element-name">${escapeHtml(layer.name)}</span>
-          <span class="element-dims">${Math.round(layer.width)} × ${Math.round(layer.height)}</span>
-        </span>
+          <span class="element-dims">${formatDims(layer)}</span>
+        </button>
         <span class="element-actions">
           <button class="icon-btn layer-reset-btn" title="Reset position/size/rotation">
             <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -111,7 +121,58 @@
 
       elementsList.appendChild(li);
     });
+
+    if (focusedEl) {
+      const rows = elementsList.children;
+      const target =
+        elementsList.querySelector(`.element-row[data-layer-id="${focusedRow?.dataset.layerId}"] ${focusedControl}`) ||
+        rows[Math.min(focusedIndex, rows.length - 1)]?.querySelector(".element-select") || // its layer was deleted: the row now in its place
+        fileInput; // no layers left: back to Upload
+      target.focus();
+    }
   }
+
+  // ---- Keyboard editing ----
+  // The focused row's name button takes the same move / resize / rotate the
+  // canvas handles give a pointer. Resize uses Ctrl (Option on Mac), because
+  // Alt+Left is Back in Windows browsers and Cmd+Left is Back on Mac.
+  const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+  const MIN_LAYER_SIZE = 20; // same floor as applyResize()
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+  if (IS_MAC) document.querySelector("[data-resize-key]").textContent = "Option";
+
+  elementsList.addEventListener("keydown", e => {
+    const btn = e.target.closest(".element-select");
+    if (!btn) return;
+    const layer = composeState.layers.find(l => String(l.id) === btn.closest(".element-row").dataset.layerId);
+    if (!layer) return;
+
+    const step = e.shiftKey ? 10 : 1;
+    const resizeKey = IS_MAC ? e.altKey : e.ctrlKey;
+    const rotate = e.key === "[" || e.code === "BracketLeft" ? -1 : e.key === "]" || e.code === "BracketRight" ? 1 : 0;
+
+    if (ARROWS[e.key]) {
+      const [dx, dy] = ARROWS[e.key];
+      if (resizeKey) {
+        // Grows or shrinks around the centre, so a rotated layer stays put.
+        layer.width = Math.max(MIN_LAYER_SIZE, layer.width + dx * step);
+        layer.height = Math.max(MIN_LAYER_SIZE, layer.height + dy * step);
+      } else {
+        layer.x += dx * step;
+        layer.y += dy * step;
+      }
+    } else if (rotate) {
+      layer.rotation += rotate * (e.shiftKey ? 15 : 1);
+    } else {
+      return;
+    }
+
+    e.preventDefault();
+    if (layer.id !== composeState.selectedLayerId) return selectLayer(layer.id); // full redraw with handles; focus is restored
+    updateLayerElementTransform(layer);
+    btn.querySelector(".element-dims").textContent = formatDims(layer);
+  });
 
   function escapeHtml(str) {
     const div = document.createElement("div");

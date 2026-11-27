@@ -281,7 +281,7 @@
     const text = $("brand-logo").dataset.text || "";
     const sound = $("brand-sound");
     let i = 0;
-    const TYPE_SPEED_MS = 150;
+    const TYPE_SPEED_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150; // reduced motion: the logo appears at once
 
     function typeNext() {
       if (i >= text.length) {
@@ -530,12 +530,18 @@
   });
 
   // ---- Tabs ----
-  document.querySelectorAll(".tab-btn").forEach(btn => {
+  const tabBtns = [...document.querySelectorAll(".tab-btn")];
+
+  tabBtns.forEach(btn => {
     btn.addEventListener("click", () => {
       const targetTab = btn.dataset.tab;
 
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      tabBtns.forEach(b => {
+        const selected = b === btn;
+        b.classList.toggle("active", selected);
+        b.setAttribute("aria-selected", selected);
+        b.tabIndex = selected ? 0 : -1; // Tab enters the tab list once; arrow keys move inside it
+      });
 
       document.querySelectorAll(".tab-panel").forEach(panel => {
         panel.hidden = panel.dataset.tabPanel !== targetTab;
@@ -543,6 +549,42 @@
 
       document.dispatchEvent(new CustomEvent("asciinator:tabchange", { detail: { tab: targetTab } }));
     });
+  });
+
+  // ARIA tabs pattern: Left/Right (wrapping), Home and End move to a tab and open it.
+  document.querySelector(".tabs").addEventListener("keydown", e => {
+    const i = tabBtns.indexOf(document.activeElement);
+    const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabBtns.length - 1 }[e.key];
+    if (i < 0 || next === undefined) return;
+    e.preventDefault();
+    const btn = tabBtns[(next + tabBtns.length) % tabBtns.length];
+    btn.focus();
+    btn.click();
+  });
+
+  // ---- Toggle buttons: expose the "active" class as aria-pressed ----
+  // Presets, segmented controls and the theme/sound pills show their state only
+  // through the class, which several places in app.js and composeApp.js set.
+  // Mirroring it here keeps all of them right for screen readers.
+  (function mirrorPressedState() {
+    const sync = btn => btn.setAttribute("aria-pressed", btn.classList.contains("active"));
+    const observer = new MutationObserver(records => records.forEach(r => sync(r.target)));
+    document.querySelectorAll(".preset-btn, .segment-btn, .theme-toggle-btn").forEach(btn => {
+      sync(btn);
+      observer.observe(btn, { attributeFilter: ["class"] });
+    });
+  })();
+
+  // ---- Sidebar overflow cue ----
+  // The sidebars hide their scrollbar, so their bottom edge fades (.has-more)
+  // while more controls sit below the fold. Watching the panels too catches
+  // content changes, like a new layer row or the colour row appearing.
+  document.querySelectorAll(".sidebar").forEach(sidebar => {
+    const update = () =>
+      sidebar.classList.toggle("has-more", sidebar.scrollTop + sidebar.clientHeight < sidebar.scrollHeight - 1);
+    const resizeObserver = new ResizeObserver(update);
+    [sidebar, ...sidebar.children].forEach(el => resizeObserver.observe(el));
+    sidebar.addEventListener("scroll", update, { passive: true });
   });
 
   // "Add layer" in the Preview header: sends the current Generate result
